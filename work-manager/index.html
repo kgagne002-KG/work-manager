@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Work Management</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo">WM</div>
+        <div>
+          <h1>Work Management</h1>
+          <div class="muted small">Local-first task & project manager</div>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <div class="user-pill" id="userPill" title="Current local user">
+          <span class="dot"></span>
+          <span id="currentUserLabel">Not signed in</span>
+        </div>
+
+        <button id="exportBtn" class="btn secondary">Export JSON</button>
+        <label class="btn secondary file">
+          Import JSON
+          <input id="importInput" type="file" accept="application/json" />
+        </label>
+
+        <button id="exportIcsBtn" class="btn secondary">Export .ics</button>
+        <button id="exportChangesBtn" class="btn secondary">
+          Export Changes
+        </button>
+        <button id="logoutBtn" class="btn danger">Logout</button>
+      </div>
+    </header>
+
+    <!-- AUTH OVERLAY (local 3-user vault) -->
+    <div id="authOverlay" class="overlay">
+      <div class="auth-card">
+        <h2>Sign in (Local Vault)</h2>
+        <p class="muted small">
+          Up to <strong>3 local users</strong>. Data is encrypted on this
+          device.
+        </p>
+
+        <form id="loginForm" class="stack">
+          <input
+            name="username"
+            placeholder="Username"
+            autocomplete="username"
+            required
+          />
+          <input
+            name="password"
+            type="password"
+            placeholder="Password"
+            autocomplete="current-password"
+            required
+          />
+          <button class="btn primary" type="submit">Login</button>
+          <div id="loginMsg" class="muted small"></div>
+        </form>
+
+        <hr class="sep" />
+
+        <form id="registerForm" class="stack">
+          <h3>Create user</h3>
+          <input name="username" placeholder="New username" required />
+          <input
+            name="password"
+            type="password"
+            placeholder="New password"
+            required
+          />
+          <button class="btn secondary" type="submit">Create user</button>
+          <div id="registerMsg" class="muted small"></div>
+        </form>
+
+        <hr class="sep" />
+        <div class="muted small">Tip: Export weekly as a backup.</div>
+      </div>
+    </div>
+
+    <main class="layout">
+      <aside class="sidebar">
+        <nav class="nav">
+          <button class="nav-item active" data-view="dashboard">
+            Dashboard
+          </button>
+          <button class="nav-item" data-view="tasks">Tasks</button>
+          <button class="nav-item" data-view="kanban">Kanban</button>
+          <button class="nav-item" data-view="projects">Projects</button>
+          <button class="nav-item" data-view="notes">Notes</button>
+          <button class="nav-item" data-view="upcoming">Upcoming</button>
+          <button class="nav-item" data-view="settings">Settings</button>
+        </nav>
+
+        <section class="card">
+          <h2>Quick Add</h2>
+          <form id="quickTaskForm" class="stack">
+            <input name="title" placeholder="Task title…" required />
+            <div class="row">
+              <select name="priority">
+                <option value="medium" selected>Priority: Medium</option>
+                <option value="low">Priority: Low</option>
+                <option value="high">Priority: High</option>
+              </select>
+              <input name="due" type="date" />
+            </div>
+            <div class="row">
+              <select name="repeat">
+                <option value="none" selected>Repeat: None</option>
+                <option value="daily">Repeat: Daily</option>
+                <option value="weekly">Repeat: Weekly</option>
+                <option value="monthly">Repeat: Monthly</option>
+              </select>
+              <label class="check">
+                <input name="focus" type="checkbox" />
+                <span>Focus</span>
+              </label>
+            </div>
+            <input name="tags" placeholder="Tags (comma separated)" />
+            <select name="projectId" id="quickProjectSelect"></select>
+            <button class="btn primary" type="submit">Add Task</button>
+          </form>
+        </section>
+
+        <section class="card tip">
+          <h2>Sync</h2>
+          <p class="muted small">
+            Connect Supabase in Settings to sync across devices.
+          </p>
+        </section>
+      </aside>
+
+      <section class="content">
+        <div class="view" id="view-dashboard">
+          <div class="grid-3">
+            <div class="stat">
+              <div class="stat-label">Open Tasks</div>
+              <div class="stat-value" id="statOpen">0</div>
+            </div>
+            <div class="stat">
+              <div class="stat-label">Focus Tasks</div>
+              <div class="stat-value" id="statFocus">0</div>
+            </div>
+            <div class="stat">
+              <div class="stat-label">Due Soon (7 days)</div>
+              <div class="stat-value" id="statDueSoon">0</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Today Focus</h2>
+              <div class="muted small">Pick 3–5 focus tasks</div>
+            </div>
+            <div id="todayFocusList" class="list"></div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head">
+                <h2>Active Projects</h2>
+                <div class="muted small">Top by open tasks</div>
+              </div>
+              <div id="projectSummaryList" class="list"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2>Recent Notes</h2>
+                <div class="muted small">Last 5</div>
+              </div>
+              <div id="recentNotesList" class="list"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="view hidden" id="view-tasks">
+          <div class="card">
+            <div class="card-head">
+              <h2>Tasks</h2>
+              <div class="row gap">
+                <input id="taskSearch" placeholder="Search tasks…" />
+                <select id="filterStatus">
+                  <option value="all" selected>Status: All</option>
+                  <option value="open">Open</option>
+                  <option value="doing">Doing</option>
+                  <option value="done">Done</option>
+                </select>
+                <select id="filterPriority">
+                  <option value="all" selected>Priority: All</option>
+                  <option value="high">High</option>
+                  <option value="medium">Medium</option>
+                  <option value="low">Low</option>
+                </select>
+                <select id="filterProject"></select>
+                <select id="filterFocus">
+                  <option value="all" selected>Focus: All</option>
+                  <option value="focus">Focus only</option>
+                  <option value="nofocus">Non-focus</option>
+                </select>
+              </div>
+            </div>
+            <div id="tasksList" class="list"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Create Task</h2>
+            </div>
+            <form id="taskForm" class="stack">
+              <input name="title" placeholder="Title" required />
+              <textarea
+                name="details"
+                placeholder="Details (optional)"
+              ></textarea>
+              <div class="grid-3">
+                <select name="status">
+                  <option value="open" selected>Status: Open</option>
+                  <option value="doing">Doing</option>
+                  <option value="done">Done</option>
+                </select>
+                <select name="priority">
+                  <option value="high">Priority: High</option>
+                  <option value="medium" selected>Priority: Medium</option>
+                  <option value="low">Priority: Low</option>
+                </select>
+                <input name="due" type="date" />
+              </div>
+
+              <div class="grid-3">
+                <select name="repeat">
+                  <option value="none" selected>Repeat: None</option>
+                  <option value="daily">Repeat: Daily</option>
+                  <option value="weekly">Repeat: Weekly</option>
+                  <option value="monthly">Repeat: Monthly</option>
+                </select>
+                <label class="check">
+                  <input name="focus" type="checkbox" />
+                  <span>Focus</span>
+                </label>
+                <select name="projectId" id="projectSelect"></select>
+              </div>
+
+              <input name="tags" placeholder="Tags (comma separated)" />
+              <button class="btn primary" type="submit">Add Task</button>
+            </form>
+          </div>
+        </div>
+
+        <div class="view hidden" id="view-kanban">
+          <div class="card">
+            <div class="card-head">
+              <h2>Kanban</h2>
+              <div class="muted small">Drag cards between columns</div>
+            </div>
+
+            <div class="kanban">
+              <div class="kan-col" data-drop="open">
+                <div class="kan-title">Open</div>
+                <div class="kan-list" id="kan-open"></div>
+              </div>
+
+              <div class="kan-col" data-drop="doing">
+                <div class="kan-title">Doing</div>
+                <div class="kan-list" id="kan-doing"></div>
+              </div>
+
+              <div class="kan-col" data-drop="done">
+                <div class="kan-title">Done</div>
+                <div class="kan-list" id="kan-done"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="view hidden" id="view-projects">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head">
+                <h2>Projects</h2>
+              </div>
+              <div id="projectsList" class="list"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2>Create Project</h2>
+              </div>
+              <form id="projectForm" class="stack">
+                <input name="name" placeholder="Project name" required />
+                <input name="owner" placeholder="Owner (optional)" />
+                <textarea
+                  name="goal"
+                  placeholder="Goal / success criteria"
+                ></textarea>
+                <button class="btn primary" type="submit">Add Project</button>
+              </form>
+            </div>
+          </div>
+        </div>
+
+        <div class="view hidden" id="view-notes">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head">
+                <h2>Notes</h2>
+                <input id="noteSearch" placeholder="Search notes…" />
+              </div>
+              <div id="notesList" class="list"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2>Create Note</h2>
+              </div>
+              <form id="noteForm" class="stack">
+                <input name="title" placeholder="Title" required />
+                <textarea
+                  name="body"
+                  placeholder="Write your note…"
+                  required
+                ></textarea>
+                <select name="projectId" id="noteProjectSelect"></select>
+                <button class="btn primary" type="submit">Add Note</button>
+              </form>
+            </div>
+          </div>
+        </div>
+
+        <div class="view hidden" id="view-upcoming">
+          <div class="card">
+            <div class="card-head">
+              <h2>Upcoming</h2>
+              <div class="muted small">
+                Tasks with due dates (soonest first)
+              </div>
+            </div>
+            <div id="upcomingList" class="list"></div>
+          </div>
+        </div>
+
+        <!-- SETTINGS (Supabase connect + sync controls) -->
+        <div class="view hidden" id="view-settings">
+          <div class="card">
+            <div class="card-head">
+              <h2>Settings</h2>
+            </div>
+
+            <div class="stack">
+              <div class="setting">
+                <div>
+                  <div class="setting-title">Local encrypted vault</div>
+                  <div class="muted small">
+                    Stored in IndexedDB and encrypted with your local password.
+                  </div>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-head">
+                  <h2>Supabase (Sync)</h2>
+                  <div class="muted small" id="sbStatus">Not connected</div>
+                </div>
+
+                <div class="stack">
+                  <input
+                    id="sbUrl"
+                    placeholder="Supabase Project URL (https://xxxx.supabase.co)"
+                  />
+                  <input
+                    id="sbKey"
+                    placeholder="Supabase Publishable/Anon Key"
+                  />
+                  <div class="grid-2">
+                    <input
+                      id="sbEmail"
+                      placeholder="Email"
+                      autocomplete="email"
+                    />
+                    <input
+                      id="sbPassword"
+                      type="password"
+                      placeholder="Password"
+                      autocomplete="current-password"
+                    />
+                  </div>
+
+                  <div class="row gap">
+                    <button
+                      id="sbSaveCfgBtn"
+                      type="button"
+                      class="btn secondary"
+                    >
+                      Save Config
+                    </button>
+                    <button id="sbTestBtn" type="button" class="btn secondary">
+                      Test Connection
+                    </button>
+                    <button id="sbSignInBtn" type="button" class="btn primary">
+                      Sign In
+                    </button>
+                    <button
+                      id="sbSignOutBtn"
+                      type="button"
+                      class="btn secondary"
+                    >
+                      Sign Out
+                    </button>
+                    <button id="sbSyncNowBtn" type="button" class="btn primary">
+                      Sync Now
+                    </button>
+                  </div>
+
+                  <div class="muted small" id="sbMsg"></div>
+                </div>
+              </div>
+
+              <div class="setting">
+                <div>
+                  <div class="setting-title">Reset current user data</div>
+                  <div class="muted small">
+                    Wipes ONLY the signed-in local user’s vault.
+                  </div>
+                </div>
+                <button id="resetUserBtn" class="btn danger">
+                  Reset My Data
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer muted small">
+      <p>© <span id="year"></span> KG Glam Designs</p>
+    </footer>
+
+    <!-- Supabase JS via CDN (UMD) -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js"></script>
+
+    <!-- Your app (ESM) -->
+    <script type="module" src="app.js"></script>
+  </body>
+</html>
